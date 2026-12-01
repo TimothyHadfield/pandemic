@@ -350,6 +350,10 @@
   .setup { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 9px; max-width: 720px; width: 100%; margin: 0 auto; overflow-y: auto; }
   .setup > * { flex-shrink: 0; }
   .hero { display: flex; align-items: center; gap: 12px; }
+  /* phone: the first-visit card takes the title's place until it is answered, so it covers no setting */
+  @media (max-width: 899px) { body:has(.coach-offer[data-place="top"]) .setup { padding-top: calc(146px + env(safe-area-inset-top, 0px)); } body:has(.coach-offer[data-place="top"]) .setup .hero { display: none; } }
+  /* laptop: in the empty margin beside the page */
+  @media (min-width: 1280px) { body .coach-offer { --coach-offer-top: 60px; left: auto; right: 14px; transform: none; width: 250px; } }
   .hero img { width: 46px; height: 46px; border-radius: 10px; }
   .hero h1 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
   .hero p { margin: 0; color: var(--muted); font-size: 13px; }
@@ -545,9 +549,9 @@
 <script src="js/strength-data.js?v=4"></script>
 <script src="js/sfx.js?v=3"></script>
 <script src="js/art.js?v=11"></script>
-<script src="js/pwa.js?v=19" data-version="20"></script>
+<script src="js/pwa.js?v=19" data-version="21"></script>
 <script src="js/pan-profile.js?v=2"></script>
 <script src="js/tutorial.js?v=3"></script>
-<script src="js/app.js?v=18"></script>
+<script src="js/app.js?v=19"></script>
 </body>
 </html>
