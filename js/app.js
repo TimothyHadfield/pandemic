@@ -384,6 +384,7 @@
   }
 
   function renderOnline() {
+    if (window.COACH) COACH.closeOffer(); // the first-visit card must not cover the online form or the room code
     const s = net.snap;
     const st = s ? s.status : 'none';
     let body;
