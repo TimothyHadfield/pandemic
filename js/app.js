@@ -136,6 +136,7 @@
       if (v && v.over && !net.savedLast) { net.savedLast = true; saveLast(v, []); }
     } else if (table && table.online) backToLocal();
     if (snap.status === 'closed' || snap.status === 'left') {
+      if (window.Profile) Profile[snap.status === 'closed' ? 'cancel' : 'abandon']('online');
       store.online = false; save();
       if (snap.status === 'closed') toast('The room was closed');
     }
@@ -143,6 +144,7 @@
   }
   function leaveOnline() {
     const r = net.room;
+    if (window.Profile) Profile.abandon('online');
     clearTableFx();
     store.online = false; ui.online = false; save();
     backToLocal(); resetSel();
@@ -307,7 +309,36 @@
 
   // ================================================================== PLAY
   const vPlay = $('#v-play');
+  // ---- the game log (kit 2.0) follows the table: opens the record, or carries it on after a reload (repeats are ignored)
+  const slotNow = () => (table && table.online ? 'online' : 'g');
+  const isChal = () => !!(window.Profile && table && !(slotNow() === 'g' && store.game && store.game.tutorial) && Profile.isChallenge(slotNow()));
+  // leaving a challenge game says what it costs first; otherwise the game's own question (msg '' = none)
+  function askLeave(slot, msg, yes, then) {
+    const o = window.Profile && Profile.openGame(slot);
+    if (o && o.c) Profile.confirmQuit(slot).then(y => { if (y) then(); }); else if (msg) confirmBox(msg, yes, then); else then();
+  }
+  function logSync() {
+    const P = window.Profile;
+    if (!P) return;
+    try {
+      const on = table && table.online;
+      if (!on && !store.online && !net.connecting && !(net.snap && ['lobby', 'joining', 'playing'].includes(net.snap.status))) P.settle(false, 'online');
+      const g = store.game;
+      if (on) {
+        const v = table.view(), snap = net.snap;
+        if (!v || !snap || !(snap.mySeat >= 0)) return;
+        if (!v.over) P.begin({ slot: 'online', key: snap.code, mode: 'online', players: v.n, seat: PanProfile.seatOf(v, ME), variant: PanProfile.variant(v, ME) });
+        else if (P.openGame('online')) P.recordResult({ mode: 'online', level: null, won: !!v.over.win, log: Object.assign(PanProfile.details(v, ME), { slot: 'online' }) });
+        return;
+      }
+      if (!g || !g.state || g.tutorial) { P.settle(false); return; }
+      if (g.state.over || g.recorded) return;
+      const v = E.view(g.state, g.me || 0);
+      P.begin({ key: g.id || 'old', mode: 'computer', level: PanProfile.LEVEL_OF[v.epidemics] || null, players: v.n, seat: PanProfile.seatOf(v, g.me || 0), variant: PanProfile.variant(v, g.me || 0), daily: !!g.daily, seed: g.seed, challenge: g.fresh ? undefined : false });
+    } catch (e) { /* stats never break the game */ }
+  }
   function renderPlay() {
+    logSync();
     if (ui.replay && ui.replay.play && !ui.replay.timer && ui.tab === 'play') replayTick();
     if (table) renderGame();
     else if (ui.online) renderOnline();
@@ -333,6 +364,7 @@
       '<div class="rolepick" data-set="role"><button aria-pressed="' + (myRole() === -1) + '" data-v="-1"><i style="background:linear-gradient(90deg,#4f8ff7,#f2c94c,#e5484d)"></i>Random</button>' +
       ROLES.map((r, i) => (r.extra && !s.extra ? '' : '<button aria-pressed="' + (s.role === i) + '" data-v="' + i + '">' + A.roleIcon(i, 14) + shortRole(i) + '</button>')).join('') + '</div>' +
       (s.extra || s.legendary ? '<button class="varline" data-go="settings">Variants: ' + [s.extra ? 'extra roles &amp; events' : '', s.legendary ? 'Legendary' : ''].filter(Boolean).join(' · ') + '</button>' : '') +
+      (window.Profile ? Profile.challengeHTML() : '') +
       '<button class="btn primary" data-start style="width:100%">Start · you + ' + (s.players - 1) + ' computer' + (s.players > 2 ? 's' : '') + '</button>' +
       '<button class="btn" data-on="open" style="width:100%">Play online with friends</button>' +
       '</div>' +
@@ -355,9 +387,9 @@
     if (table && !table.online && store.game && store.game.daily === day && !store.game.state.over) { Profile.closePanel(); showTab('play', true); return; }
     if (Profile.daily.played(day)) { Profile.openPanel({ tab: 'daily' }); return; }
     if (table && table.online) { Profile.closePanel(); oops('Leave the online room first'); return; }
-    if (table && store.game && !store.game.state.over && store.game.moved) {
+    if (table && store.game && !store.game.state.over && (store.game.moved || isChal())) {
       Profile.closePanel();
-      confirmBox('Start today’s Daily game? The game in progress counts as a loss.', 'Daily game', () => { showTab('play', true); startLocal({ daily: day }); });
+      askLeave('g', 'Start today’s Daily game? The game in progress counts as a loss.', 'Daily game', () => { showTab('play', true); startLocal({ daily: day }); });
       return;
     }
     Profile.closePanel(); showTab('play', true);
@@ -409,6 +441,7 @@
     } else {
       body = '<div class="panel"><span class="label">Your name</span>' +
         '<input class="txt" id="on-name" maxlength="20" autocomplete="nickname" placeholder="Name" value="' + esc(store.settings.name || '') + '">' +
+        (window.Profile ? Profile.challengeHTML() : '') +
         '<button class="btn primary" data-on="create" style="width:100%">Create a room</button>' +
         '<p class="muted small" style="margin:0">Uses your number of players, difficulty and role. Everyone plays on one team.</p></div>' +
         '<div class="panel"><span class="label">Join a friend</span><div class="row">' +
@@ -447,7 +480,7 @@
     how = how || {};
     quitGame();
     const s = store.settings;
-    let state;
+    let state, seed0 = null;
     if (how.tutorial) state = PanTutorial.game(s.name || 'You');
     else {
       const daily = how.daily ? PanProfile.DAILY : null;
@@ -455,11 +488,12 @@
       const seed = daily ? Profile.daily.seed(how.daily, 'pandemic') >>> 0 : (Math.random() * 4294967296) >>> 0;
       const names = [s.name || 'You'];
       for (let i = 1; i < players; i++) names.push('Computer ' + i);
+      seed0 = seed;
       state = E.newGame({ players, epidemics, seed, roles: daily ? [-1] : [myRole()], names, extra: !daily && s.extra,
         human: names.map((_, i) => i === 0), openHands: openHandsOpt(), eventPause: s.eventPause });
     }
     ME = 0;
-    store.game = { state, me: 0, checks: [], id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) };
+    store.game = { state, me: 0, checks: [], fresh: true, seed: seed0, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) };
     if (how.daily) store.game.daily = how.daily;
     if (how.tutorial) store.game.tutorial = true;
     ui.replay = null;
@@ -566,7 +600,7 @@
         if (a.to !== undefined && (a.who === undefined || a.who === who) && ['drive', 'shuttle', 'dispatch'].includes(a.t)) reach.add(a.to);
       });
     }
-    mapApi.update(v, { sel: ui.sel, reach, risk: store.settings.showOdds ? odds.draw : null, boom, cubeAt: fx ? fx.cubeAt : null, fresh: true });
+    mapApi.update(v, { sel: ui.sel, reach, risk: store.settings.showOdds && !isChal() ? odds.draw : null, boom, cubeAt: fx ? fx.cubeAt : null, fresh: true });
     renderStatus(v, odds);
     renderInfo(v, odds, toAct);
     renderRisk(v, odds);
@@ -605,8 +639,8 @@
       '<span class="stat" data-q="Outbreaks so far. At 8 the team loses." style="color:' + outCol + '">' + ICON.out + '<b>' + v.outbreaks + '</b>/8</span>' +
       '<span class="stat" data-q="Infection rate: how many infection cards are flipped at the end of each turn. It goes up with every Epidemic (2-2-2-3-3-4-4).">' + ICON.rate + '<b>' + E.infectRate(v) + '</b></span>' +
       '<span class="stat" data-q="Cures found (filled) and diseases wiped out (striped). Cure all four to win.">' + vials + '</span>' +
-      '<span class="stat" data-q="' + esc('Player cards left: ' + v.pdeckCount + '. You lose when someone cannot draw 2. Chance of an Epidemic in the next draw: ' + pct(epi) + ' (exact, from the ' + v.piles.length + ' piles the deck was built from).') + '">' + ICON.deck + '<b>' + v.pdeckCount + '</b><span style="color:' + heat(epi, 0.6, 0) + '">' + (O.drawsAhead(v) ? '· ' + pct(epi) : '') + '</span></span>' +
-      '<span class="grow"></span><button class="icon-btn" id="g-menu" aria-label="Menu">' + ICON.menu + '</button>');
+      '<span class="stat" data-q="' + esc('Player cards left: ' + v.pdeckCount + '. You lose when someone cannot draw 2.' + (isChal() ? '' : ' Chance of an Epidemic in the next draw: ' + pct(epi) + ' (exact, from the ' + v.piles.length + ' piles the deck was built from).')) + '">' + ICON.deck + '<b>' + v.pdeckCount + '</b><span style="color:' + heat(epi, 0.6, 0) + '">' + (O.drawsAhead(v) && !isChal() ? '· ' + pct(epi) : '') + '</span></span>' +
+      '<span class="grow"></span>' + (isChal() ? Profile.markHTML(slotNow()) : '') + '<button class="icon-btn" id="g-menu" aria-label="Menu">' + ICON.menu + '</button>');
   }
 
   function moveLabel(a, v) {
@@ -662,7 +696,7 @@
       const own = v.cubes[c * 4 + col];
       const others = [0, 1, 2, 3].filter(k => k !== col && v.cubes[c * 4 + k]).map(k => cubePips(v.cubes[c * 4 + k], k)).join('');
       p1 = sw(col) + '<span>' + esc(cname(c)) + '</span>' + (own ? cubePips(own, col) : '') + others +
-        '<span class="muted small" style="font-weight:500">' + (odds.draw[c] > 0 ? 'next ' + pct(odds.draw[c]) : 'safe this turn') + (odds.out[c] > 0.004 ? ' · <b style="color:' + heat(odds.out[c], 0.4, 0) + '">outbreak ' + pct(odds.out[c]) + '</b>' : '') + '</span>';
+        '<span class="muted small" style="font-weight:500">' + (isChal() ? '' : odds.draw[c] > 0 ? 'next ' + pct(odds.draw[c]) : 'safe this turn') + (odds.out[c] > 0.004 && !isChal() ? ' · <b style="color:' + heat(odds.out[c], 0.4, 0) + '">outbreak ' + pct(odds.out[c]) + '</b>' : '') + '</span>';
       if (myAct) {
         const who = ui.who >= 0 ? ui.who : ME;
         const moves = E.legalActions(planState(v)).filter(a => a.to === c && a.t !== 'give' && (a.who === undefined ? who === ME : a.who === who));
@@ -712,6 +746,7 @@
     const rows = [];
     for (let c = 0; c < 48; c++) if (odds.draw[c] + odds.epi[c] > 0.004) rows.push(c);
     rows.sort((a, b) => (odds.out[b] - odds.out[a]) || (odds.draw[b] - odds.draw[a]));
+    if (isChal()) { put($('#g-risk'), ''); return; }   // no odds in a challenge game
     const epi = 1 - odds.epidemic[0];
     const epiChip = O.drawsAhead(v) ? '<span class="rchip" data-q="Chance the next 2 player cards include an Epidemic. Exact: each pile of the player deck holds exactly one." style="border-color:' + heat(epi, 0.6, 0) + '">Epidemic <b class="pct" style="color:' + heat(epi, 0.6, 0) + '">' + pct(epi) + '</b></span>' : '';
     const box = $('#g-risk');
@@ -862,8 +897,8 @@
     if (L.some(a => a.t === 'give' || a.t === 'take')) h += btn('data-g="share"', 'Share', '');
     if (L.some(a => a.t === 'cptake')) h += btn('data-g="cptake"', 'Keep event', '');
     if (L.some(a => a.t === 'grab')) h += btn('data-g="grab"', 'Take card', '');
-    if (!table.online && store.game && store.game.undo && store.game.undo.length) h += btn('data-g="undo" aria-label="Undo your last action"', 'Undo', 'ghost');
-    if (store.settings.hints) h += btn('data-g="hint"', 'Hint', 'ghost');
+    if (!table.online && !isChal() && store.game && store.game.undo && store.game.undo.length) h += btn('data-g="undo" aria-label="Undo your last action"', 'Undo', 'ghost');
+    if (store.settings.hints && !isChal()) h += btn('data-g="hint"', 'Hint', 'ghost');
     h += btn('data-g="end"', 'End turn', 'ghost');
     void here;
     put(box, h);
@@ -881,6 +916,7 @@
     const src = $('#g-info');
     const info2 = $('#g-info2');
     info2.className = src.className; put(info2, src._h || src.innerHTML);
+    side.querySelector('.oddsbox').style.display = isChal() ? 'none' : '';
     const rows = [];
     for (let c = 0; c < 48; c++) if (odds.draw[c] + odds.epi[c] > 0.004) rows.push(c);
     rows.sort((a, b) => (odds.out[b] - odds.out[a]) || (odds.draw[b] - odds.draw[a]));
@@ -1043,13 +1079,15 @@
     try {
       const r = PanProfile.result({ won: !quit && !!(v.over && v.over.win), players: v.n, epidemics: v.epidemics, turns: v.turn, outbreaks: v.outbreaks,
         erad: v.erad.reduce((a, b) => a + b, 0), oddsOff: !store.settings.showOdds, helped: !!(g.helped || g.tutorial), daily: !!g.daily, quit });
+      r.log = Object.assign(PanProfile.details(v, g.me || 0, g.checks), v.over ? {} : { abort: true });
       Profile.recordResult(g.daily ? Object.assign(r, { date: g.daily }) : r);
     } catch (e) { /* stats never break the game */ }
   }
   // a local game left before its end counts as a loss, once you have made a move in it
   function quitGame() {
     const g = store.game;
-    if (!g || !g.state || g.state.over || !g.moved || g.recorded || g.tutorial || (table && table.online)) return;
+    if (!g || !g.state || g.state.over || g.recorded || g.tutorial || (table && table.online)) return;
+    if (!g.moved) { if (window.Profile) Profile.abandon(); return; }   // nothing played yet: only a challenge game counts it
     try { recordGame(E.view(g.state, g.me || 0), true); } catch (e) { /* ignore */ }
   }
   // ---------------------------------------------------------------- end-of-game replay (local games): the board after every move
@@ -1116,7 +1154,7 @@
   }
   function undo() {
     const g = store.game;
-    if (!g || !g.undo || !g.undo.length || (table && table.online) || g.daily) return;
+    if (!g || !g.undo || !g.undo.length || (table && table.online) || g.daily || isChal()) return;
     const u = g.undo.pop();
     g.state = u.state; table.state = u.state;
     if (g.frames && u.frames != null) {
@@ -1448,8 +1486,8 @@
       closeSheet();
       if (b.dataset.m === 'rules') openRules();
       if (b.dataset.m === 'stats') Profile.openPanel();
-      if (b.dataset.m === 'leave') confirmBox('Leave this game? A computer takes your seat.', 'Leave', leaveOnline);
-      if (b.dataset.m === 'new') confirmBox(!v.over && store.game && store.game.moved && !store.game.tutorial ? 'Start a new game? This one ends and counts as a loss.' : 'Start a new game? This one ends.', 'New game', dropGame);
+      if (b.dataset.m === 'leave') askLeave('online', 'Leave this game? A computer takes your seat.', 'Leave', leaveOnline);
+      if (b.dataset.m === 'new') askLeave('g', !v.over && store.game && store.game.moved && !store.game.tutorial ? 'Start a new game? This one ends and counts as a loss.' : 'Start a new game? This one ends.', 'New game', dropGame);
     }, { keep: true });
   }
 
@@ -1789,12 +1827,12 @@
       if (k === 'rules') openRules();
       else if (k === 'stats') Profile.openPanel();
       else if (k === 'tour') {
-        if (table && !table.online && store.game && !store.game.state.over && store.game.moved && !store.game.tutorial) confirmBox('Start the guided game? The game in progress counts as a loss.', 'Start', startTutorial);
+        if (table && !table.online && store.game && !store.game.state.over && (store.game.moved || isChal()) && !store.game.tutorial) askLeave('g', 'Start the guided game? The game in progress counts as a loss.', 'Start', startTutorial);
         else startTutorial();
       }
       return;
     }
-    if (e.target.closest('[data-reset]')) confirmBox('Clear the saved game and the tracker?' + (store.game && store.game.state && !store.game.state.over && store.game.moved && !store.game.tutorial && !(table && table.online) ? ' The game counts as a loss.' : ''), 'Clear', () => { if (!(table && table.online)) quitGame(); store.game = null; store.table = null; table = table && table.online ? table : null; ui.replay = null; save(); toast('Cleared'); });
+    if (e.target.closest('[data-reset]')) askLeave(table && table.online ? 'none' : 'g', 'Clear the saved game and the tracker?' + (store.game && store.game.state && !store.game.state.over && store.game.moved && !store.game.tutorial && !(table && table.online) ? ' The game counts as a loss.' : ''), 'Clear', () => { if (!(table && table.online)) quitGame(); store.game = null; store.table = null; table = table && table.online ? table : null; ui.replay = null; save(); toast('Cleared'); });
   });
 
   // ------------------------------------------------------------------ start
@@ -1802,7 +1840,8 @@
   try {
     Profile.init({
       game: 'pandemic', levels: PanProfile.LEVELS, achievements: PanProfile.achievements(),
-      modes: { help: { name: 'With Hint, Undo or the guided game' }, online: { hide: true }, friends: { hide: true } },
+      modes: { help: { name: 'With Hint, Undo or the guided game' }, online: { name: 'Online' }, friends: { hide: true } },
+      log: PanProfile.LOG,
       daily: { title: 'Daily game', onPlay: () => startDaily() },
       draws: false,   // a co-op game is won or lost together: no "Drawn" column
       name: store.settings.name || undefined,

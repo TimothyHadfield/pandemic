@@ -1,6 +1,7 @@
 # Pandemic Lab: progress
 
 ## START HERE
+2026-12-14 (pwa 22): **game log + challenge games** (profile kit 2.0, copied unchanged). `logSync()` in `js/app.js` runs on every `renderPlay()`; names and per-game numbers are `LOG`/`details` in `js/pan-profile.js`. A challenge game has no Undo, Hint or infection odds. On phones shorter than 760 px the tagline is hidden and the logo is smaller, so My stats / Daily / Rules stay on screen. Online games are now logged (not rated); not checked on live Firebase. Test: `node tests/challenge-ui.mjs <url> <outDir>`.
 Read this file, then `CLAUDE.md` (files, commands), then `docs/rules-check.md` if you touch rules. Last updated: 2026-11-27 (fit pass).
 Live: https://timothyhadfield.github.io/pandemic/ · repo TimothyHadfield/pandemic (public) · main branch = live.
 

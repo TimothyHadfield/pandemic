@@ -51,5 +51,19 @@
     return { mode: 'computer', level: LEVEL_OF[o.epidemics] || null, won: !!o.won, daily: !!o.daily, extra };
   }
 
-  root.PanProfile = { LEVELS, LEVEL_OF, achievements, DAILY, result };
+  // ---- the game log (kit 2.0): names for the Stats tab and one game's own numbers (v = the player's view)
+  const LOG = { scoreName: 'Cures found', roundsName: 'Turns', par: false, note: 'No undo, hints or odds. Quitting is a loss.',
+    x: { outbreaks: { name: 'Outbreaks', dp: 1 }, epi: { name: 'Epidemics survived', dp: 1 }, erad: { name: 'Diseases wiped out', dp: 1 }, deck: { name: 'Player cards left', dp: 1 },
+      blast: { name: 'Lost to 8 outbreaks', pct: true }, time: { name: 'Lost: deck ran out', pct: true }, plan: { name: 'Turns as good as the planner', pct: true } } };
+  const roles = () => (root.PanData && root.PanData.ROLES) || [];
+  const variant = (v, me) => { const r = roles()[v.roles[me]]; return [r ? 'You: ' + r.name : '', v.extra ? 'extra roles' : ''].filter(Boolean).join(', ') || 'Base game'; };
+  const seatOf = (v, me) => { const n = v.n, first = (((v.cur - (v.turn - 1)) % n) + n) % n; return (me - first + n) % n + 1; };
+  function details(v, me, checks) {
+    const why = v.over && !v.over.win ? v.over.why : '', c = checks || [];
+    return { score: v.cured.filter(Boolean).length, rounds: v.turn, players: v.n, seat: seatOf(v, me), variant: variant(v, me),
+      x: { outbreaks: v.outbreaks, epi: v.epiDrawn != null ? v.epiDrawn : null, erad: v.erad.filter(Boolean).length, deck: v.pdeckCount,
+        blast: why === 'outbreaks' ? 1 : 0, time: why === 'cards' ? 1 : 0, plan: c.length ? c.filter(x => !x.lost).length / c.length : null } };
+  }
+
+  root.PanProfile = { LEVELS, LEVEL_OF, achievements, DAILY, result, LOG, variant, seatOf, details };
 })(typeof self !== 'undefined' ? self : this);
