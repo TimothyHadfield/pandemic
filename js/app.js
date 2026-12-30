@@ -111,7 +111,7 @@
   const net = { room: null, snap: null, connecting: false, savedLast: false };
   function loadOnline() {
     if (net.room) return Promise.resolve(net.room);
-    return import(new URL('js/online.js?v=7fa634ee', location.href).href).then(mod => {
+    return import(new URL('js/online.js?v=b68202f2', location.href).href).then(mod => {
       if (net.room) return net.room;
       net.room = mod.createOnline({ game: G.game, gameId: 'pandemic', botDelayMs: 900 });
       // "Find players" (shared online.js): lists waiting rooms; a tap types the code and presses Join.
