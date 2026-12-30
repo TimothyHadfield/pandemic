@@ -357,7 +357,7 @@
     };
     const lvQ = 'More Epidemic cards means the infection speeds up sooner and more often. The % is how often a team of our computer players wins at this level with ' + s.players + ' players (measured over many games).';
     put(vPlay, '<div class="setup">' +
-      '<div class="hero"><img src="icon.svg" alt=""><div><h1>Pandemic Lab</h1><p>Save the world with computer teammates or friends. Exact odds every turn.</p></div></div>' +
+      '<div class="hero"><a class="hub" href="../" aria-label="All games"><img src="icon.svg" alt=""></a><div><h1>Pandemic Lab</h1><p>Save the world with computer teammates or friends. Exact odds every turn.</p></div></div>' +
       '<div class="panel">' +
       '<div class="label">Players</div><div class="seg" data-set="players">' + [2, 3, 4].map(n => '<button aria-pressed="' + (s.players === n) + '" data-v="' + n + '">' + n + '</button>').join('') + '</div>' +
       '<div class="row"><span class="label grow">Difficulty</span>' + qBtn(lvQ) + '</div>' +
@@ -639,7 +639,7 @@
     const vials = '<span class="vials">' + [0, 1, 2, 3].map(c => '<span class="vial" title="' + COLOR_NAMES[c] + '" style="border-color:' + HEX[c] +
       ';background:' + (v.cured[c] ? (v.erad[c] ? 'repeating-linear-gradient(45deg,' + HEX[c] + ' 0 3px,#fff 3px 5px)' : HEX[c]) : 'transparent') + (c === 2 ? ';border-color:#8a8fa3' : '') + '"></span>').join('') + '</span>';
     put($('#g-status'),
-      '<span class="stat" data-q="Outbreaks so far. At 8 the team loses." style="color:' + outCol + '">' + ICON.out + '<b>' + v.outbreaks + '</b>/8</span>' +
+      '<a class="hub" href="../" aria-label="All games"><img src="icon.svg" alt=""></a><span class="stat" data-q="Outbreaks so far. At 8 the team loses." style="color:' + outCol + '">' + ICON.out + '<b>' + v.outbreaks + '</b>/8</span>' +
       '<span class="stat" data-q="Infection rate: how many infection cards are flipped at the end of each turn. It goes up with every Epidemic (2-2-2-3-3-4-4).">' + ICON.rate + '<b>' + E.infectRate(v) + '</b></span>' +
       '<span class="stat" data-q="Cures found (filled) and diseases wiped out (striped). Cure all four to win.">' + vials + '</span>' +
       '<span class="stat" data-q="' + esc('Player cards left: ' + v.pdeckCount + '. You lose when someone cannot draw 2.' + (isChal() ? '' : ' Chance of an Epidemic in the next draw: ' + pct(epi) + ' (exact, from the ' + v.piles.length + ' piles the deck was built from).')) + '">' + ICON.deck + '<b>' + v.pdeckCount + '</b><span style="color:' + heat(epi, 0.6, 0) + '">' + (O.drawsAhead(v) && !isChal() ? '· ' + pct(epi) : '') + '</span></span>' +
