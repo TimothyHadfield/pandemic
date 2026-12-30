@@ -414,7 +414,8 @@
   function openRules(open) {
     if (!window.COACH) return;
     closeSheet();
-    COACH.rules(Object.assign({}, PanTutorial.RULES, open ? { open } : {}));
+    // onClose + backStep (profile kit): the phone's Back closes the rules
+    COACH.rules(Object.assign({}, PanTutorial.RULES, open ? { open } : {}, { onClose: window.Profile && Profile.backStep(() => COACH.closeRules()) }));
   }
 
   function renderOnline() {
