@@ -108,10 +108,12 @@
   function OnlineTable(room) { this.online = true; this.room = room; this.snap = room.view(); }
   OnlineTable.prototype.view = function () { return G.viewFromSnap(this.snap); };
   OnlineTable.prototype.toAct = function () { return (this.snap && this.snap.toAct) || []; };
-  const net = { room: null, snap: null, connecting: false, savedLast: false };
+  const net = { room: null, snap: null, connecting: false, savedLast: false, joining: false };
+  const kitRoom = () => { try { return !!localStorage.getItem('online.pandemic'); } catch (e) { return false; } };
+  if (kitRoom()) store.online = true;   // a reload without internet dropped our own mark, but the kit kept the room: try it again
   function loadOnline() {
     if (net.room) return Promise.resolve(net.room);
-    return import(new URL('js/online.js?v=b68202f2', location.href).href).then(mod => {
+    return import(new URL('js/online.js?v=e980ca45', location.href).href).then(mod => {
       if (net.room) return net.room;
       net.room = mod.createOnline({ game: G.game, gameId: 'pandemic', botDelayMs: 900 });
       // "Find players" (shared online.js): lists waiting rooms; a tap types the code and presses Join.
@@ -149,7 +151,7 @@
     if (window.Profile) Profile.abandon('online');
     clearTableFx();
     store.online = false; ui.online = false; save();
-    backToLocal(); resetSel();
+    net.snap = null; backToLocal(); resetSel();
     if (r) r.leave().catch(() => {});
     renderPlay();
   }
@@ -157,6 +159,7 @@
     if (k === 'open') { ui.online = true; renderPlay(); loadOnline().catch(() => toast('Online play couldn’t load. Check your internet.')); return; }
     if (k === 'back') {
       if (net.snap && net.snap.status === 'lobby') { confirmBox('Leave this room?', 'Leave', leaveOnline); return; }
+      if (net.joining) { leaveOnline(); return; }   // still asking the host: stop asking
       ui.online = false; renderPlay(); return;
     }
     if (k === 'start') {
@@ -183,10 +186,10 @@
         const s = store.settings;
         const seats = ['human'].concat(new Array(s.players - 1).fill('empty'));
         r = await room.createRoom({ name, seats, options: { epidemics: s.epidemics, roles: [myRole()], openHands: openHandsOpt(), eventPause: s.eventPause, extra: s.extra } });
-      } else r = await room.joinRoom(code, name);
+      } else { net.joining = true; r = await room.joinRoom(code, name); }
     } catch (e) { r = { ok: false, message: 'Online play couldn’t load. Check your internet.' }; }
-    net.connecting = false;
-    if (r.ok) { store.online = true; save(); } else toast(r.message);
+    net.connecting = net.joining = false;
+    if (r.ok) { store.online = true; save(); } else if (!r.left) toast(r.message);   // left = went away before the host answered
     renderPlay();
   }
   // your chosen role (an extra role only while the option is on)
@@ -278,6 +281,7 @@
     const box = $('.confirm-back');
     if (box) { box.remove(); try { history.pushState({ tab: ui.tab }, '', '#' + ui.tab); } catch (er) { /* file:// */ } return; }
     if ($('#sheet')) { closeSheet(); try { history.pushState({ tab: ui.tab }, '', '#' + ui.tab); } catch (er) { /* file:// */ } return; }
+    if (net.joining) leaveOnline();   // still asking the host: stop asking
     const tab = (e.state && TABS.includes(e.state.tab) && e.state.tab) || hashTab() || 'play';
     if (tab !== ui.tab) showTab(tab, false);
   });
@@ -324,7 +328,7 @@
     if (!P) return;
     try {
       const on = table && table.online;
-      if (!on && !store.online && !net.connecting && !(net.snap && ['lobby', 'joining', 'playing'].includes(net.snap.status))) P.settle(false, 'online');
+      if (!on && !store.online && !kitRoom() && !net.connecting && !(net.snap && ['lobby', 'joining', 'playing'].includes(net.snap.status))) P.settle(false, 'online');
       const g = store.game;
       if (on) {
         const v = table.view(), snap = net.snap;
@@ -1873,6 +1877,6 @@
   try { history.replaceState({ tab: ui.tab }, '', '#' + ui.tab); } catch (e) { /* file:// */ }
   showTab(ui.tab, false);
   if (tour && store.game && store.game.tutorial && !store.game.state.over) tour.resume();
-  if (store.online) { loadOnline().then(r => r.resume()).then(ok => { if (!ok) { store.online = false; save(); } }).catch(() => {}); }
+  if (store.online) { loadOnline().then(r => r.resume()).then(ok => { if (!ok) store.online = false; save(); }).catch(() => {}); }
   window.addEventListener('resize', () => { if (ui.tab === 'table') renderTable(); const r = $('#g-risk'); if (ui.tab === 'play' && r) fitRisk(r); });
 })();

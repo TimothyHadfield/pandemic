@@ -1,6 +1,7 @@
 # Pandemic Lab: progress
 
 ## START HERE
+2027-01-01: shared kits updated (`online.js` e980ca45, profile 2.5.2, fx 1.0.4). In `js/app.js`: a room the kit still remembers is kept after a reload without internet (`kitRoom()`); Back while still asking a host stops asking, with no message, and the form is free again (`net.snap = null` on leaving). Checked with two headless WebKit phones on the Firebase emulator: join and leave, reload without internet, host reload right after a friend's move. Not on a real iPhone.
 2026-12-14 (pwa 22): **game log + challenge games** (profile kit 2.0, copied unchanged). `logSync()` in `js/app.js` runs on every `renderPlay()`; names and per-game numbers are `LOG`/`details` in `js/pan-profile.js`. A challenge game has no Undo, Hint or infection odds. On phones shorter than 760 px the tagline is hidden and the logo is smaller, so My stats / Daily / Rules stay on screen. Online games are now logged (not rated); not checked on live Firebase. Test: `node tests/challenge-ui.mjs <url> <outDir>`.
 Read this file, then `CLAUDE.md` (files, commands), then `docs/rules-check.md` if you touch rules. Last updated: 2026-11-27 (fit pass).
 Live: https://timothyhadfield.github.io/pandemic/ · repo TimothyHadfield/pandemic (public) · main branch = live.

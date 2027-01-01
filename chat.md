@@ -1,5 +1,7 @@
 # Pandemic Lab: session log
 
+## 2027-01-01: shared kits e980ca45 / 2.5.2 / 1.0.4 (builder rollout-A): copied in, three small changes around joining, leaving and reloading a room; see progress.md.
+
 ## 2026-10-20: first build (builder for the games wave)
 - **Asked:** Tim, verbatim: "add risk, clue, battleship, connect four, stratego, clue, checkers, pandemic, splendor, king of tokyo, 7 wonders, and evolution to the list of games." Brief: 2nd edition rules exactly, 48 cities, 7 roles, 5 events, 4/5/6 epidemics; table companion with exact infection odds including after an epidemic; computer teammates + planner; measured team win rate per difficulty; online seats via the shared module (co-op).
 - **Built:** engine + exact odds + computer teammates + planner; screens Play / Table / Study / Settings; online rooms; tests; rules check with sources; ideas list.
