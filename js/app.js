@@ -113,7 +113,7 @@
   if (kitRoom()) store.online = true;   // a reload without internet dropped our own mark, but the kit kept the room: try it again
   function loadOnline() {
     if (net.room) return Promise.resolve(net.room);
-    return import(new URL('js/online.js?v=e980ca45', location.href).href).then(mod => {
+    return import(new URL('js/online.js?v=8cf0e991', location.href).href).then(mod => {
       if (net.room) return net.room;
       net.room = mod.createOnline({ game: G.game, gameId: 'pandemic', botDelayMs: 900 });
       // "Find players" (shared online.js): lists waiting rooms; a tap types the code and presses Join.
